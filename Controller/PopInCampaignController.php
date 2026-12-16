@@ -219,11 +219,7 @@ class PopInCampaignController extends AbstractCrudController
      */
     protected function renderListTemplate($currentOrder): Response
     {
-        $this->getParser()
-            ->assign("order", $currentOrder)
-        ;
-
-        return $this->render("pop-in-config");
+        return $this->render("pop-in-config", ["order" => $currentOrder]);
     }
 
     /**

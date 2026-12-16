@@ -32,6 +32,6 @@ class BackHook extends BaseHook
      */
     public function onToolsCol1Bottom(HookRenderEvent $event)
     {
-        $event->add($this->render('pop-in-tools.html'));
+        $event->add($this->render('pop-in-tools.html.twig'));
     }
 }

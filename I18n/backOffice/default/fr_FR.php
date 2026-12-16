@@ -29,4 +29,9 @@ return array(
     'This content will be displayed in the pop-in.' => 'Ce contenu sera affiché dans la pop-in.',
     'This template will be displayed in the pop-in.' => 'Ce template HTML sera affiché dans la pop-in.',
     'Title' => 'Titre',
+    'Active' => 'Active',
+    'Inactive' => 'Inactive',
+    'Persistent' => 'Persistante',
+    'Show details' => 'Voir les détails',
+    'Do you really want to delete this campaign?' => 'Voulez-vous vraiment supprimer cette campagne ?',
 );

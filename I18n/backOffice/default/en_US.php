@@ -17,4 +17,9 @@ return [
     'Add a campaign' => 'Add a campaign',
     'Edit this campaign' => 'Edit this campaign',
     'Delete this campaign' => 'Delete this campaign',
+    'Active' => 'Active',
+    'Inactive' => 'Inactive',
+    'Persistent' => 'Persistent',
+    'Show details' => 'Show details',
+    'Do you really want to delete this campaign?' => 'Do you really want to delete this campaign?',
 ];

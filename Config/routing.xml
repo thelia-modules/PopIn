@@ -11,7 +11,7 @@
     <route id="popin.pop_in_campaign.edit" path="/admin/module/PopIn/pop_in_campaign/edit" methods="post">
         <default key="_controller">PopIn\Controller\PopInCampaignController::processUpdateAction</default>
     </route>
-    <route id="popin.pop_in_campaign.delete" path="/admin/module/PopIn/pop_in_campaign/delete" methods="get">
+    <route id="popin.pop_in_campaign.delete" path="/admin/module/PopIn/pop_in_campaign/delete" methods="get|post">
         <default key="_controller">PopIn\Controller\PopInCampaignController::deleteAction</default>
     </route>
 

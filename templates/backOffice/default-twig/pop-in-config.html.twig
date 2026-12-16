@@ -1,0 +1,252 @@
+{# PopIn module: list, creation, modification and deletion of the pop-in campaigns.
+   Variables: order (list order, optional), edit_language_id (set by the admin controller). #}
+{% extends '@BackOfficeDefaultTwig/base.html.twig' %}
+
+{% macro field(form, name, id, value, label, help, type) %}
+    <div class="mb-3">
+        <label for="{{ id }}" class="form-label">{{ label }}</label>
+        {{ form_widget(form[name], {id: id, value: value, attr: {class: 'form-control'}, type: type|default('text')}) }}
+        {% if help %}<div class="form-text">{{ help }}</div>{% endif %}
+    </div>
+{% endmacro %}
+
+{% macro campaign_form(mode, row, domain, can_write, can_delete, content_options, image_options) %}
+    {% import _self as m %}
+    {% set is_edit = mode == 'edit' %}
+    {% set uid = is_edit ? 'popin-' ~ row.ID : 'popin-new' %}
+    {% set form = getForm(is_edit ? 'pop_in_campaign.update' : 'pop_in_campaign.create') %}
+    {% form_theme form with bo_form_themes only %}
+    {# The form that failed validation is shared by every row: only the submitted one shows its errors. #}
+    {% set show_errors = not is_edit or (form.id.vars.value|default('')) ~ '' == row.ID ~ '' %}
+    {% set today = 'now'|date('Ymd') %}
+    {% set is_active = is_edit and (row.START is null or row.START|date('Ymd') <= today) and (row.END is null or row.END|date('Ymd') >= today) %}
+
+    <div class="card mb-3" data-testid="{{ uid }}-card">
+        {{ form_start(form, {
+            action: is_edit ? path('popin.pop_in_campaign.edit') : path('popin.pop_in_campaign.create'),
+            attr: {enctype: 'multipart/form-data', 'data-popin-form': '', id: uid ~ '-form'}
+        }) }}
+        {{ form_widget(form.success_url, {value: path('popin.config')}) }}
+        {% if is_edit %}{{ form_widget(form.id, {value: row.ID, type: 'hidden', required: false}) }}{% endif %}
+        <div class="card-header">
+            <div class="row g-2 align-items-start">
+                <div class="col-12 col-lg-2">
+                    <label for="{{ uid }}-start" class="form-label small mb-1">{{ 'Start'|trans({}, domain) }}</label>
+                    {{ form_widget(form.start, {id: uid ~ '-start', value: row.START|default(null) ? row.START|date('Y-m-d\\TH:i') : '', attr: {class: 'form-control form-control-sm'}}) }}
+                </div>
+                <div class="col-12 col-lg-2">
+                    <label for="{{ uid }}-end" class="form-label small mb-1">{{ 'End'|trans({}, domain) }}</label>
+                    {{ form_widget(form.end, {id: uid ~ '-end', value: row.END|default(null) ? row.END|date('Y-m-d\\TH:i') : '', attr: {class: 'form-control form-control-sm'}}) }}
+                </div>
+                <div class="col-12 col-lg-2">
+                    <label for="{{ uid }}-type" class="form-label small mb-1">{{ 'Content'|trans({}, domain) }}</label>
+                    <select id="{{ uid }}-type" name="{{ form.content_source_type.vars.full_name }}" class="form-select form-select-sm" data-popin-type>
+                        <option value=""></option>
+                        {% for choice in form.content_source_type.vars.choices %}
+                            <option value="{{ choice.value }}" {{ is_edit and row.CONTENT_SOURCE_TYPE == choice.value ? 'selected' }}>{{ choice.label }}</option>
+                        {% endfor %}
+                    </select>
+                    {% do form.content_source_type.setRendered %}
+                    {% if show_errors %}{{ form_errors(form.content_source_type) }}{% endif %}
+                </div>
+                <div class="col-12 col-lg-3">
+                    {% set source_id = is_edit ? row.CONTENT_SOURCE_ID : '' %}
+                    <div data-popin-source="default">
+                        <input type="text" id="{{ uid }}-source-default" name="{{ form.content_source_id.vars.full_name }}" class="form-control form-control-sm" value="{{ source_id }}" aria-label="{{ 'Content'|trans({}, domain) }}">
+                    </div>
+                    <div data-popin-source="content" hidden>
+                        <select name="{{ form.content_source_id.vars.full_name }}" class="form-select form-select-sm" aria-label="{{ 'Content'|trans({}, domain) }}">
+                            <option value=""></option>
+                            {% for option in content_options %}<option value="{{ option.ID }}" {{ option.ID == source_id ? 'selected' }}>{{ option.TITLE }}</option>{% endfor %}
+                        </select>
+                        <div class="form-text">{{ 'This content will be displayed in the pop-in.'|trans({}, domain) }}</div>
+                    </div>
+                    <div data-popin-source="content-image" hidden>
+                        <select name="{{ form.content_source_id.vars.full_name }}" class="form-select form-select-sm" aria-label="{{ 'Content'|trans({}, domain) }}">
+                            <option value=""></option>
+                            {% for option in image_options %}<option value="{{ option.ID }}" {{ option.ID == source_id ? 'selected' }}>{{ option.TITLE }}</option>{% endfor %}
+                        </select>
+                        <div class="form-text">{{ 'The first image in this content will be displayed in the pop-in.'|trans({}, domain) }}</div>
+                    </div>
+                    <div data-popin-source="template" hidden>
+                        <input type="text" name="{{ form.content_source_id.vars.full_name }}" class="form-control form-control-sm" value="{{ source_id }}" aria-label="{{ 'Content'|trans({}, domain) }}">
+                        <div class="form-text">{{ 'This template will be displayed in the pop-in.'|trans({}, domain) }}</div>
+                    </div>
+                    <div data-popin-source="hook" hidden>
+                        <input type="text" name="{{ form.content_source_id.vars.full_name }}" class="form-control form-control-sm" value="{{ source_id }}" aria-label="{{ 'Content'|trans({}, domain) }}">
+                        <div class="form-text">{{ 'The pop-in.content hook will be called to display the pop-in. The content of this field will be available in the hook.'|trans({}, domain) }}</div>
+                    </div>
+                    <div data-popin-source="custom" hidden>
+                        <div class="form-text">{{ 'Fill the fields below'|trans({}, domain) }}</div>
+                    </div>
+                    {% do form.content_source_id.setRendered %}
+                </div>
+                <div class="col-6 col-lg-1 pt-lg-4">
+                    <div class="form-check">
+                        <input type="checkbox" class="form-check-input" id="{{ uid }}-persistent" name="{{ form.persistent.vars.full_name }}" value="1" {{ is_edit and row.PERSISTENT ? 'checked' }}>
+                        <label class="form-check-label" for="{{ uid }}-persistent">{{ 'Persistent'|trans({}, domain) }}</label>
+                    </div>
+                    {% do form.persistent.setRendered %}
+                </div>
+                <div class="col-6 col-lg-2 pt-lg-4 d-flex gap-2 justify-content-end align-items-start">
+                    {% if is_edit %}
+                        <span class="badge text-bg-{{ is_active ? 'success' : 'danger' }} align-self-center" data-testid="{{ uid }}-status">{{ (is_active ? 'Active' : 'Inactive')|trans({}, domain) }}</span>
+                        {% if can_write %}
+                            <button type="submit" class="btn btn-sm btn-info" title="{{ 'Edit this campaign'|trans({}, domain) }}" data-testid="{{ uid }}-save"><i class="bi bi-save" aria-hidden="true"></i></button>
+                        {% endif %}
+                        {% if can_delete %}
+                            <button type="button" class="btn btn-sm btn-danger" title="{{ 'Delete this campaign'|trans({}, domain) }}" data-bs-toggle="modal" data-bs-target="#popin-delete-modal" data-popin-delete-id="{{ row.ID }}" data-testid="{{ uid }}-delete"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                        {% endif %}
+                    {% elseif can_write %}
+                        <button type="submit" class="btn btn-sm btn-success" title="{{ 'Add a campaign'|trans({}, domain) }}" data-testid="{{ uid }}-create">{{ 'Create'|trans }} <i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+                    {% endif %}
+                </div>
+            </div>
+            {% if show_errors %}{{ form_errors(form) }}{% endif %}
+        </div>
+
+        <div class="card-body">
+            <a class="d-inline-block mb-3" role="button" data-bs-toggle="collapse" href="#{{ uid }}-details" aria-expanded="{{ is_edit ? 'false' : 'true' }}" aria-controls="{{ uid }}-details" data-testid="{{ uid }}-details-toggle">{{ 'Show details'|trans({}, domain) }}</a>
+            <div id="{{ uid }}-details" class="collapse {{ is_edit ? '' : 'show' }}">
+                <div data-popin-source="custom" hidden>
+                    <div class="row">
+                        <div class="col-md-6">{{ m.field(form, 'custom_title', uid ~ '-custom-title', is_edit ? row.CUSTOM_TITLE : '', 'Title'|trans({}, domain)) }}</div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="mb-3">
+                                <label for="{{ uid }}-custom-image" class="form-label">{{ 'Image'|trans({}, domain) }}</label>
+                                {{ form_widget(form.custom_image, {id: uid ~ '-custom-image', attr: {class: 'form-control'}}) }}
+                            </div>
+                            {% if is_edit %}
+                                {% for image in loop('popin_image_' ~ row.ID, 'library_image', {item_id: row.ID, item_type: 'popin', code: 'main', width: 64, height: 64}) %}
+                                    <img src="{{ image.URL }}" alt="{{ image.TITLE }}">
+                                {% endfor %}
+                            {% endif %}
+                        </div>
+                        <div class="col-md-5">
+                            <div class="mb-3">
+                                <label for="{{ uid }}-custom-description" class="form-label">{{ 'Description'|trans({}, domain) }}</label>
+                                {{ form_widget(form.custom_description, {id: uid ~ '-custom-description', value: is_edit ? row.CUSTOM_DESCRIPTION : '', attr: {class: 'form-control'}}) }}
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            {{ m.field(form, 'custom_postscriptum', uid ~ '-custom-postscriptum', is_edit ? row.CUSTOM_POSTSCRIPTUM : '', 'Postscriptum'|trans({}, domain)) }}
+                            <div class="row">
+                                <div class="col-md-6">{{ m.field(form, 'custom_link', uid ~ '-custom-link', is_edit ? row.CUSTOM_LINK : '', 'Link url'|trans({}, domain)) }}</div>
+                                <div class="col-md-6">{{ m.field(form, 'custom_link_text', uid ~ '-custom-link-text', is_edit ? row.CUSTOM_LINK_TEXT : '', 'Link text'|trans({}, domain)) }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6">{{ m.field(form, 'exclude_category_ids', uid ~ '-exclude-category', is_edit ? row.EXCLUDE_CATEGORY_IDS : '', 'Exclude category ids'|trans({}, domain), 'Ids separeted by commas, all subcategory and product in this category will also be excluded'|trans({}, domain)) }}</div>
+                    <div class="col-md-6">{{ m.field(form, 'exclude_content_ids', uid ~ '-exclude-content', is_edit ? row.EXCLUDE_CONTENT_IDS : '', 'Exclude content ids'|trans({}, domain), 'Ids separeted by commas'|trans({}, domain)) }}</div>
+                    <div class="col-md-6">{{ m.field(form, 'exclude_folder_ids', uid ~ '-exclude-folder', is_edit ? row.EXCLUDE_FOLDER_IDS : '', 'Exclude Folder ids'|trans({}, domain), 'Ids separeted by commas, all subfolder and content in this folder will also be excluded'|trans({}, domain)) }}</div>
+                    <div class="col-md-6">{{ m.field(form, 'exclude_url', uid ~ '-exclude-url', is_edit ? row.EXCLUDE_URL : '', 'Exclude url'|trans({}, domain), 'URL separated by commas, like "/login,/register"'|trans({}, domain)) }}</div>
+                </div>
+                <div class="form-check">
+                    <input type="checkbox" class="form-check-input" id="{{ uid }}-exclude-home" name="{{ form.exclude_home.vars.full_name }}" value="1" {{ is_edit and row.EXCLUDE_HOME ? 'checked' }}>
+                    <label class="form-check-label" for="{{ uid }}-exclude-home">{{ 'Exclude from home'|trans({}, domain) }}</label>
+                    {% do form.exclude_home.setRendered %}
+                </div>
+            </div>
+        </div>
+        {{ form_widget(form.error_message) }}
+        {{ form_widget(form._token) }}
+        {{ form_end(form, {render_rest: false}) }}
+    </div>
+{% endmacro %}
+
+{% block title %}{{ 'PopIn module configuration'|trans({}, 'popin.bo.default') }}{% endblock %}
+{% block body_testid %}popin-config-page{% endblock %}
+
+{% block breadcrumb %}
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ path('admin.home') }}">{{ 'Home'|trans }}</a></li>
+            <li class="breadcrumb-item"><a href="{{ path('admin.tools.index') }}">{{ 'Tools'|trans }}</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ 'Pop-in campaigns'|trans({}, 'popin.bo.default') }}</li>
+        </ol>
+    </nav>
+{% endblock %}
+
+{% block content %}
+    {% do assertAuth(['ADMIN'], ['admin.module'], ['PopIn'], ['VIEW']) %}
+    {% import _self as m %}
+    {% set domain = 'popin.bo.default' %}
+    {% set subject = {resource: 'admin.module', module: 'PopIn'} %}
+    {% set can_create = is_granted('CREATE', subject) %}
+    {% set can_update = is_granted('UPDATE', subject) %}
+    {% set can_delete = is_granted('DELETE', subject) %}
+    {% set content_options = loop('popin_content_source', 'content', {limit: 1000}) %}
+    {% set image_folder = thelia_config('popin.image_folder_id') %}
+    {% set image_options = image_folder ? loop('popin_content_source_image', 'content', {folder: image_folder, limit: 1000}) : [] %}
+    {% set campaign_params = order|default(null) ? {order: order} : {} %}
+
+    <div class="container-fluid" data-testid="popin-config-content">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h1 class="h3 mb-0">{{ 'PopIn module configuration'|trans({}, domain) }}</h1>
+            {{ component('BoLanguageSwitcher', {currentLanguageId: edit_language_id}) }}
+        </div>
+
+        {% if general_error|default(null) %}
+            <div class="alert alert-danger">{{ general_error }}</div>
+        {% endif %}
+
+        {% if can_create %}
+            {{ m.campaign_form('create', null, domain, true, false, content_options, image_options) }}
+        {% endif %}
+
+        {% for row in loop('popin_campaign_list', 'pop-in-campaign', campaign_params) %}
+            {{ m.campaign_form('edit', row, domain, can_update, can_delete, content_options, image_options) }}
+        {% endfor %}
+    </div>
+
+    <div class="modal fade" id="popin-delete-modal" tabindex="-1" aria-hidden="true" data-testid="popin-delete-modal">
+        <div class="modal-dialog">
+            <form method="post" action="{{ path('popin.pop_in_campaign.delete') }}" class="modal-content">
+                <input type="hidden" name="_token" value="{{ assignToken() }}">
+                <input type="hidden" name="pop_in_campaign_id" value="" data-popin-delete-target>
+                <div class="modal-header">
+                    <h2 class="modal-title fs-5">{{ 'Delete this campaign'|trans({}, domain) }}</h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ 'Close'|trans }}"></button>
+                </div>
+                <div class="modal-body">{{ 'Do you really want to delete this campaign?'|trans({}, domain) }}</div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{{ 'Cancel'|trans }}</button>
+                    <button type="submit" class="btn btn-danger" data-testid="popin-delete-confirm">{{ 'Delete'|trans }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts_extra %}
+    <script>
+        (function () {
+            // Show only the field matching the selected content type; disable the others so a single value is posted.
+            function syncForm(form) {
+                const type = form.querySelector('[data-popin-type]').value || 'default';
+                form.querySelectorAll('[data-popin-source]').forEach(function (block) {
+                    const visible = block.dataset.popinSource === type;
+                    block.hidden = !visible;
+                    block.querySelectorAll('input, select, textarea').forEach(function (input) {
+                        input.disabled = !visible;
+                    });
+                });
+            }
+
+            document.querySelectorAll('[data-popin-form]').forEach(function (form) {
+                syncForm(form);
+                form.querySelector('[data-popin-type]').addEventListener('change', function () { syncForm(form); });
+            });
+
+            const modal = document.getElementById('popin-delete-modal');
+            modal.addEventListener('show.bs.modal', function (event) {
+                modal.querySelector('[data-popin-delete-target]').value = event.relatedTarget ? event.relatedTarget.dataset.popinDeleteId : '';
+            });
+        })();
+    </script>
+{% endblock %}
